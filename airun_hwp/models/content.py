@@ -102,6 +102,25 @@ class Table:
         """테이블 데이터 반환"""
         return [[cell.text for cell in row] for row in self.rows]
 
+    def get_grid(self) -> List[List[str]]:
+        """병합 셀을 펼친 격자 반환
+
+        셀의 row/col 위치에 맞춰 채우고, 병합으로 가려진 칸은 빈 문자열로 둔다.
+        병합 셀이 없으면 get_data()와 같다. Markdown처럼 병합을 표현할 수 없는
+        형식에서 머리글과 값이 같은 열에 놓이게 할 때 쓴다.
+        """
+        cells = [cell for row in self.rows for cell in row]
+        if not any(cell.rowspan > 1 or cell.colspan > 1 for cell in cells):
+            return self.get_data()
+
+        n_rows = max(cell.row + cell.rowspan for cell in cells)
+        n_cols = max(cell.col + cell.colspan for cell in cells)
+        grid = [[''] * n_cols for _ in range(n_rows)]
+        for cell in cells:
+            if 0 <= cell.row < n_rows and 0 <= cell.col < n_cols:
+                grid[cell.row][cell.col] = cell.text
+        return grid
+
 
 @dataclass
 class Image:

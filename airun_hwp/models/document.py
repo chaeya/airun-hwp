@@ -168,7 +168,7 @@ class HWPXDocument:
             # 표
             for table in section.tables:
                 markdown_parts.append("\n### Table")
-                data = table.get_data()
+                data = table.get_grid()
                 if data:
                     # 헤더 행
                     header = data[0]
@@ -226,7 +226,7 @@ class HWPXDocument:
                         # 표 처리
                         if token.content:
                             table = token.content
-                            data = table.get_data()
+                            data = table.get_grid()
                             if data:
                                 # GFM 표 형식으로 변환
                                 header = data[0]
@@ -267,7 +267,7 @@ class HWPXDocument:
                         markdown_parts.append("")
 
                 for table in section.tables:
-                    data = table.get_data()
+                    data = table.get_grid()
                     if data:
                         header = data[0]
                         markdown_parts.append("| " + " | ".join(header) + " |")

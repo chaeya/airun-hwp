@@ -363,14 +363,15 @@ class HWPXReaderOrdered:
         """테이블 요소 파싱"""
         try:
             table = Table()
-            rows = table_elem.findall('.//hp:tr', self.NAMESPACES)
+            # 직계 자식만 찾는다: './/'는 셀 안에 중첩된 표의 행·셀까지 가져온다.
+            rows = table_elem.findall('hp:tr', self.NAMESPACES)
 
             if not rows:
                 return None
 
             for row_elem in rows:
                 row_cells = []
-                cells = row_elem.findall('.//hp:tc', self.NAMESPACES)
+                cells = row_elem.findall('hp:tc', self.NAMESPACES)
 
                 for cell_elem in cells:
                     text_parts = []
@@ -380,13 +381,22 @@ class HWPXReaderOrdered:
                                 text_parts.append(txt.text)
 
                     cell_text = ''.join(text_parts).strip()
-                    row_span = int(cell_elem.get('rowSpan', '1'))
-                    col_span = int(cell_elem.get('colSpan', '1'))
+                    # OWPML은 셀 위치와 병합 크기를 <hp:cellAddr>, <hp:cellSpan> 하위 요소에 둔다.
+                    addr = cell_elem.find('hp:cellAddr', self.NAMESPACES)
+                    span = cell_elem.find('hp:cellSpan', self.NAMESPACES)
+                    source = span if span is not None else cell_elem
+                    row_span = int(source.get('rowSpan', '1'))
+                    col_span = int(source.get('colSpan', '1'))
+                    if addr is not None:
+                        grid_row = int(addr.get('rowAddr', len(table.rows)))
+                        grid_col = int(addr.get('colAddr', len(row_cells)))
+                    else:
+                        grid_row, grid_col = len(table.rows), len(row_cells)
 
                     cell = TableCell(
                         text=cell_text,
-                        row=0,
-                        col=len(row_cells),
+                        row=grid_row,
+                        col=grid_col,
                         rowspan=row_span,
                         colspan=col_span,
                         merged=(row_span > 1 or col_span > 1)
@@ -394,7 +404,11 @@ class HWPXReaderOrdered:
                     row_cells.append(cell)
 
                 if row_cells:
+                    grid_rows = [cell.row for cell in row_cells]
                     table.add_row(row_cells)
+                    # add_row는 row를 물리적 행 번호로 덮어쓰므로 격자 행 번호를 되돌린다.
+                    for cell, grid_row in zip(row_cells, grid_rows):
+                        cell.row = grid_row
 
             return table if table.rows else None
 
