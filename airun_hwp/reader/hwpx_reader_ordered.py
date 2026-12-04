@@ -14,6 +14,29 @@ from ..models.document import HWPXDocument
 from ..models.metadata import DocumentMetadata
 from ..models.content import Section, Paragraph, TextRun, Table, TableCell, Image, StyleInfo, DocumentToken
 
+# Inline elements that stand for whitespace inside <hp:t>.
+_SPACE_TAGS = {'tab', 'nbSpace', 'fwSpace'}
+
+
+def _t_text(t_elem) -> str:
+    """<hp:t> 요소의 전체 텍스트를 반환합니다.
+
+    한컴오피스는 문단 안 줄바꿈(Shift+Enter)과 탭을 <hp:t> 안에 섞어 씁니다.
+    예: <hp:t>첫 줄<hp:lineBreak/>둘째 줄</hp:t>
+    둘째 줄은 lineBreak 요소의 tail이므로 t_elem.text만 읽으면 빠집니다.
+    줄바꿈은 "\n", 탭과 공백 요소는 " "로 바꾸고, 그 밖의 요소는 건너뛰되
+    뒤따르는 텍스트(tail)는 유지합니다.
+    """
+    parts = [t_elem.text or '']
+    for child in t_elem:
+        tag = child.tag.split('}')[-1]
+        if tag == 'lineBreak':
+            parts.append('\n')
+        elif tag in _SPACE_TAGS:
+            parts.append(' ')
+        parts.append(child.tail or '')
+    return ''.join(parts)
+
 logger = logging.getLogger(__name__)
 
 
@@ -281,8 +304,9 @@ class HWPXReaderOrdered:
         for elem in run_elem:
             tag_name = elem.tag.split('}')[-1] if '}' in elem.tag else elem.tag
             if tag_name == 't':  # 텍스트
-                if elem.text:
-                    text_parts.append(elem.text)
+                text = _t_text(elem)
+                if text:
+                    text_parts.append(text)
             elif tag_name == 'ctrl':  # 컨트롤
                 ctrl_id = elem.get('id', '')
                 if ctrl_id:
@@ -376,8 +400,10 @@ class HWPXReaderOrdered:
                     text_parts = []
                     for para in cell_elem.findall('.//hp:p', self.NAMESPACES):
                         for txt in para.findall('.//hp:t', self.NAMESPACES):
-                            if txt.text:
-                                text_parts.append(txt.text)
+                            # 셀 안 줄바꿈은 공백으로: Markdown 표의 한 행이 끊기지 않도록
+                            text = _t_text(txt).replace('\n', ' ')
+                            if text:
+                                text_parts.append(text)
 
                     cell_text = ''.join(text_parts).strip()
                     row_span = int(cell_elem.get('rowSpan', '1'))
